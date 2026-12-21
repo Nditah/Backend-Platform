@@ -46,7 +46,7 @@ services:
 
   pgadmin:
     <<: *defaults
-    image: dpage/pgadmin4:9.12
+    image: dpage/pgadmin4:9.20
     container_name: pgadmin
     depends_on:
       postgres:
