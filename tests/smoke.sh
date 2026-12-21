@@ -177,7 +177,7 @@ t_litellm() {
 t_prometheus() {
   retry 20 curl_s "http://$HOST:9090/-/ready" >/dev/null
   # Every scrape job is named after its compose service: the ones that are running must be "up".
-  # shellcheck disable=SC2329  # invoked through retry
+  # shellcheck disable=SC2317,SC2329  # invoked through retry
   check_targets() {
     local bad=0 job health
     while read -r job health; do
@@ -237,7 +237,7 @@ PY
 
 # covers: alloy loki
 t_alloy() {
-  # shellcheck disable=SC2329  # invoked through retry
+  # shellcheck disable=SC2317,SC2329  # invoked through retry
   streams() {
     curl_s -G "http://$HOST:3100/loki/api/v1/query_range" --data-urlencode 'query={project="platform"}' \
       --data-urlencode 'limit=1' | python3 -c 'import sys,json; sys.exit(0 if json.load(sys.stdin)["data"]["result"] else 1)'
@@ -252,6 +252,7 @@ t_grafana() {
   for ds in prometheus tempo loki; do
     backend=$ds
     [[ "${STATE[$backend]:-down}" == up ]] || { echo "skipping datasource $ds ($backend not running)"; continue; }
+    # shellcheck disable=SC2016  # expanded by the inner bash, on purpose
     retry 15 bash -c 'curl -fsS -m 15 -u "$0:$1" "http://$2:3000/api/datasources/uid/$3/health" | grep -q "\"status\":\"OK\""' \
       "${GRAFANA_ADMIN_USER:-admin}" "$GRAFANA_ADMIN_PASSWORD" "$HOST" "$ds" \
       || { echo "grafana datasource $ds is unhealthy" >&2; return 1; }
@@ -316,6 +317,7 @@ t_elasticsearch() {
 
 # covers: camunda
 t_camunda() {
+  # shellcheck disable=SC2016  # expanded by the inner bash, on purpose
   retry 30 bash -c 'curl -fsS -m 15 "http://$0:8081/actuator/health" | grep -q "\"status\":\"UP\""' "$HOST" \
     || { echo "actuator health is not UP" >&2; return 1; }
   local brokers

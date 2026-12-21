@@ -24,7 +24,10 @@ jobs:
           fetch-depth: 0 # full history for the secret scan
 
       - name: Shellcheck
-        run: shellcheck scripts/*.sh tests/*.sh initdb/*.sh pgadmin/entrypoint.sh
+        # Pinned image so CI and local runs use the same shellcheck (the runner's copy is older).
+        run: |
+          docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:v0.12.0 \
+            scripts/*.sh tests/*.sh initdb/*.sh pgadmin/entrypoint.sh
 
       - name: Yamllint
         run: pipx run yamllint .
