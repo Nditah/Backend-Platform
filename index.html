@@ -190,6 +190,13 @@ async function probe(url) {
 
 async function checkAll() {
   const all = GROUPS.flatMap(g => g.services);
+  // Browsers block https pages (e.g. GitHub Pages) from calling http:// services, so status can't be shown.
+  if (location.protocol === "https:") {
+    all.forEach(s => { s.dot.title = "status unavailable on https pages"; });
+    document.getElementById("summary").textContent =
+      "Links work, but status dots need this page opened locally (file:// or http://). Download index.html to see them.";
+    return;
+  }
   document.getElementById("summary").textContent = "Checking services...";
   const results = await Promise.all(all.map(async s => {
     const up = await probe(s.probe);

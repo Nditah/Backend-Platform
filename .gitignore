@@ -18,3 +18,4 @@ Thumbs.db
 # ── Runtime output ──
 *.log
 tests/.tmp/
+_site/

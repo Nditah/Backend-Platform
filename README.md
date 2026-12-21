@@ -27,13 +27,22 @@ One set of services on this machine (`geforce-1`), reused by every project at ho
 Containers bind to `127.0.0.1` only; Tailscale publishes them to your tailnet, so nothing is open
 on whatever Wi-Fi/LAN the machine or your laptop is on.
 
+**Live dashboard: <https://nditah.github.io/Backend-Platform/>** (links to every service UI; open it on a computer that is on the tailnet)
+
 ## Dashboard
 
-Open [`dashboard.html`](dashboard.html) in a browser for a clickable page with every web UI
+Open [`index.html`](index.html) in a browser for a clickable page with every web UI
 (pgAdmin, Mailpit, RustFS console, Grafana, Prometheus, Kafka UI, Camunda, ...), a live up/down dot per
 service, and copy buttons for the non-web connection strings (Postgres, Redis, Kafka, OTLP, ...).
 It builds the links from a host field (default `geforce-1`; switch to `localhost` on this machine), so the
 same file works on any computer on the tailnet. Services in optional profiles show as offline until started.
+
+It is also published with GitHub Pages at **[nditah.github.io/Backend-Platform](https://nditah.github.io/Backend-Platform/)**
+(`.github/workflows/pages.yml`, on every change to `index.html`). Enable it once after the first push:
+repo **Settings > Pages > Build and deployment > Source: GitHub Actions**.
+Its links work from any computer on your tailnet, but browsers block https pages from
+probing `http://` services, so the green/grey status dots only work when the file is opened locally.
+Anyone on the internet can read the page (host names and ports only, no credentials); the services themselves stay private.
 
 ## 1. One-time host setup
 
@@ -184,8 +193,8 @@ containers (core + observability, kafka, and workflow). Dependabot opens weekly 
 - Services bind to `127.0.0.1` and are reachable only through your tailnet, but several of them ship with
   authentication off for convenience (Camunda API, Elasticsearch, Mailpit, Prometheus, Loki, Tempo, Kafka without TLS).
   Treat access to the tailnet as access to all of them, and use Tailscale ACLs if others share it.
-- `geforce-1` and `100.68.46.35` in this README and `dashboard.html` are examples from one machine;
-  replace them with your own (`dashboard.html` has the host fields at the top).
+- `geforce-1` and `100.68.46.35` in this README and `index.html` are examples from one machine;
+  replace them with your own (`index.html` has the host fields at the top).
 
 ## Notes
 
