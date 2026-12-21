@@ -514,7 +514,7 @@ services:
   otel-collector:
     <<: *defaults
     profiles: ["observability"]
-    image: otel/opentelemetry-collector-contrib:0.145.0
+    image: otel/opentelemetry-collector-contrib:0.167.0
     container_name: otel-collector
     command: ["--config=/etc/otel/config.yaml"]
     volumes:
