@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # Keeps the pinned image versions in docker-compose.yml current (PRs run the smoke tests).
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

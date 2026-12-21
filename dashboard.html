@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Platform dashboard</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1c2330; --muted: #667085; --border: #e2e5ea;
+    --accent: #2563eb; --up: #16a34a; --down: #d1d5db; --chip: #eef2ff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1218; --card: #181c25; --text: #e6e9ef; --muted: #8b93a3; --border: #2a303c;
+      --accent: #6ea0ff; --up: #4ade80; --down: #3a4150; --chip: #1f2740;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 24px 28px 8px; display: flex; flex-wrap: wrap; gap: 16px; align-items: end; justify-content: space-between; }
+  h1 { margin: 0; font-size: 22px; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .host { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .host label { color: var(--muted); font-size: 13px; }
+  input, button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+  input { width: 190px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  main { padding: 8px 28px 40px; max-width: 1280px; margin: 0 auto; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 26px 0 10px; display: flex; gap: 10px; align-items: center; }
+  .tag { text-transform: none; letter-spacing: 0; font-size: 11px; background: var(--chip); color: var(--accent); padding: 2px 8px; border-radius: 99px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .card h3 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--down); flex: none; }
+  .dot.up { background: var(--up); box-shadow: 0 0 0 3px color-mix(in srgb, var(--up) 25%, transparent); }
+  .desc { color: var(--muted); font-size: 13px; margin: 4px 0 10px; min-height: 36px; }
+  .links { display: flex; flex-wrap: wrap; gap: 6px; }
+  .links a { text-decoration: none; color: var(--accent); background: var(--chip); padding: 4px 10px; border-radius: 8px; font-size: 13px; }
+  .links a:hover { filter: brightness(1.1); text-decoration: underline; }
+  .port { margin-left: auto; color: var(--muted); font: 12px ui-monospace, monospace; }
+  .conn { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; }
+  .conn .card { display: flex; flex-direction: column; gap: 6px; }
+  .conn .name { font-weight: 600; }
+  .conn .row { display: flex; gap: 8px; align-items: center; }
+  code { flex: 1; font: 12.5px ui-monospace, monospace; background: var(--bg); border: 1px solid var(--border); padding: 6px 8px; border-radius: 6px; overflow-x: auto; white-space: nowrap; }
+  footer { color: var(--muted); font-size: 12px; text-align: center; padding: 0 20px 30px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Platform dashboard</h1>
+    <div class="sub" id="summary">Checking services...</div>
+  </div>
+  <div class="host">
+    <label for="host">Host</label>
+    <input id="host" spellcheck="false" autocomplete="off">
+    <button data-host="geforce-1">geforce-1</button>
+    <button data-host="localhost">localhost</button>
+    <button id="refresh">Refresh</button>
+  </div>
+</header>
+
+<main id="app"></main>
+
+<footer>
+  Green dot = port answers from this browser. Optional groups (kafka, workflow, search, observability) stay grey until started
+  with <code style="padding:1px 5px">docker compose --profile &lt;name&gt; up -d</code>.
+</footer>
+
+<script>
+// ── Edit these if your machine or tailnet changes ────────────────────────────────
+const DEFAULT_HOST = "geforce-1";
+const TAILNET_IP   = "100.68.46.35";   // Ollama rejects hostnames when proxied by Tailscale, so it uses the IP.
+
+// A service: name, description, port, links [label, path], optional `ip` (use TAILNET_IP when remote).
+const GROUPS = [
+  { title: "Core", tag: "always on", services: [
+    { name: "pgAdmin",        desc: "PostgreSQL administration UI",              port: 5050,  links: [["Open", "/"]] },
+    { name: "Mailpit",        desc: "Catches all outgoing email (SMTP :1025)",    port: 8025,  links: [["Inbox", "/"], ["API", "/api/v1/messages"]] },
+    { name: "RustFS console", desc: "S3-compatible object storage, buckets",      port: 9001,  links: [["Open", "/"]] },
+    { name: "RustFS S3 API",  desc: "S3 endpoint for SDKs and rclone",            port: 9000,  links: [["Health", "/health"]] },
+    { name: "LiteLLM",        desc: "OpenAI-compatible gateway (API key needed)", port: 4000,  always_ip: true, links: [["API docs", "/docs"], ["Health", "/health/liveliness"]] },
+    { name: "Ollama",         desc: "Models on the host GPU (raw API)",           port: 11434, ip: true, links: [["Models", "/api/tags"], ["Version", "/api/version"]] },
+  ]},
+  { title: "Observability", tag: "profile: observability", services: [
+    { name: "Grafana",        desc: "Dashboards for metrics, logs and traces",    port: 3000,  links: [["Open", "/"], ["Explore", "/explore"]] },
+    { name: "Prometheus",     desc: "Metrics store and query UI",                 port: 9090,  links: [["Open", "/"], ["Targets", "/targets"]] },
+    { name: "Tempo",          desc: "Distributed traces backend",                 port: 3200,  links: [["Status", "/status"], ["Ready", "/ready"]] },
+    { name: "Loki",           desc: "Log store (query it from Grafana)",          port: 3100,  links: [["Ready", "/ready"]] },
+    { name: "Alloy",          desc: "Ships all container logs to Loki",           port: 12345, links: [["Open", "/"]] },
+    { name: "OTel collector", desc: "OTLP HTTP receiver for your apps",           port: 4318,  links: [["Endpoint", "/"]] },
+  ]},
+  { title: "Kafka", tag: "profile: kafka", services: [
+    { name: "Kafka UI",       desc: "Topics, consumers, schemas, connectors",     port: 8085,  links: [["Open", "/"]] },
+    { name: "Schema registry",desc: "Apicurio, Confluent-compatible API",         port: 8086,  links: [["Info", "/apis/registry/v3/system/info"], ["Subjects", "/apis/ccompat/v7/subjects"]] },
+    { name: "Debezium",       desc: "Kafka Connect, change data capture",         port: 8083,  links: [["Connectors", "/connectors"], ["Plugins", "/connector-plugins"]] },
+  ]},
+  { title: "Workflow & search", tag: "profiles: workflow, search", services: [
+    { name: "Camunda",        desc: "Operate and Tasklist (Zeebe gRPC on :26500)", port: 8081, links: [["Operate", "/operate"], ["Tasklist", "/tasklist"], ["Health", "/actuator/health"]] },
+    { name: "Elasticsearch",  desc: "Search engine and Camunda secondary storage", port: 9200, links: [["Open", "/"], ["Health", "/_cluster/health"]] },
+  ]},
+];
+
+// Non-web endpoints: click to copy. {host} is replaced by the host field.
+const CONNECTIONS = [
+  ["PostgreSQL",      "postgresql://USER:PASSWORD@{host}:5432/DATABASE"],
+  ["Redis",           "redis://:PASSWORD@{host}:6379"],
+  ["SMTP (Mailpit)",  "{host}:1025"],
+  ["S3 / RustFS",     "http://{host}:9000"],
+  ["LLM (OpenAI API)","http://{tailnet}:4000/v1"],   // LiteLLM listens only on the tailnet IP
+  ["Kafka (tailnet)", "{host}:9094"],
+  ["Zeebe gRPC",      "{host}:26500"],
+  ["OTLP HTTP",       "http://{host}:4318"],
+  ["OTLP gRPC",       "{host}:4317"],
+];
+
+// ── Rendering ─────────────────────────────────────────────────────────────────────
+const params = new URLSearchParams(location.search);
+const pageHost = location.protocol.startsWith("http") ? location.hostname : "";
+const hostInput = document.getElementById("host");
+hostInput.value = params.get("host") || localStorage.getItem("platformHost") || pageHost || DEFAULT_HOST;
+
+const isLocal = h => h === "localhost" || h === "127.0.0.1";
+const el = (tag, attrs = {}, ...kids) => {
+  const e = Object.assign(document.createElement(tag), attrs);
+  kids.forEach(k => e.append(k));
+  return e;
+};
+
+function baseUrl(svc, host) {
+  // LiteLLM listens only on the tailnet IP; Ollama needs the IP only when reached remotely.
+  const h = svc.always_ip || (svc.ip && !isLocal(host)) ? TAILNET_IP : host;
+  return `http://${h}:${svc.port}`;
+}
+
+function render() {
+  const host = hostInput.value.trim() || DEFAULT_HOST;
+  localStorage.setItem("platformHost", host);
+  const app = document.getElementById("app");
+  app.replaceChildren();
+
+  for (const g of GROUPS) {
+    app.append(el("h2", {}, g.title, el("span", { className: "tag", textContent: g.tag })));
+    const grid = el("div", { className: "grid" });
+    for (const s of g.services) {
+      const base = baseUrl(s, host);
+      const dot = el("span", { className: "dot", title: "checking..." });
+      s.dot = dot; s.probe = base + s.links[0][1];
+      const links = el("div", { className: "links" });
+      for (const [label, path] of s.links) {
+        links.append(el("a", { href: base + path, target: "_blank", rel: "noopener", textContent: label }));
+      }
+      grid.append(el("div", { className: "card" },
+        el("h3", {}, dot, s.name, el("span", { className: "port", textContent: ":" + s.port })),
+        el("div", { className: "desc", textContent: s.desc }),
+        links));
+    }
+    app.append(grid);
+  }
+
+  app.append(el("h2", {}, "Connection strings", el("span", { className: "tag", textContent: "click to copy" })));
+  const conn = el("div", { className: "conn" });
+  for (const [name, tpl] of CONNECTIONS) {
+    const value = tpl.replaceAll("{host}", host).replaceAll("{tailnet}", TAILNET_IP);
+    const copy = el("button", { textContent: "Copy" });
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(value); } catch { /* clipboard needs https/localhost */
+        const t = el("textarea", { value }); document.body.append(t); t.select(); document.execCommand("copy"); t.remove();
+      }
+      copy.textContent = "Copied"; setTimeout(() => copy.textContent = "Copy", 1200);
+    };
+    conn.append(el("div", { className: "card" },
+      el("div", { className: "name", textContent: name }),
+      el("div", { className: "row" }, el("code", { textContent: value }), copy)));
+  }
+  app.append(conn);
+  checkAll();
+}
+
+// A no-cors fetch resolves when the port answers (even with an error status) and rejects when it can't connect.
+async function probe(url) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 3500);
+  try { await fetch(url, { mode: "no-cors", cache: "no-store", signal: ctl.signal }); return true; }
+  catch { return false; }
+  finally { clearTimeout(timer); }
+}
+
+async function checkAll() {
+  const all = GROUPS.flatMap(g => g.services);
+  document.getElementById("summary").textContent = "Checking services...";
+  const results = await Promise.all(all.map(async s => {
+    const up = await probe(s.probe);
+    s.dot.className = "dot" + (up ? " up" : "");
+    s.dot.title = up ? "responding" : "not reachable";
+    return up;
+  }));
+  const n = results.filter(Boolean).length;
+  document.getElementById("summary").textContent =
+    `${n} of ${all.length} services responding at ${hostInput.value.trim() || DEFAULT_HOST}`;
+}
+
+hostInput.addEventListener("change", render);
+document.querySelectorAll("button[data-host]").forEach(b => b.onclick = () => { hostInput.value = b.dataset.host; render(); });
+document.getElementById("refresh").onclick = checkAll;
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+model_list:
+  - model_name: qwen4
+    litellm_params:
+      model: ollama_chat/qwen4:latest
+      api_base: http://localhost:11434
+
+  # - model_name: gemma4
+  #   litellm_params:
+  #     model: ollama_chat/gemma4:31b
+  #     api_base: http://localhost:11434
+
+  # - model_name: gemini
+  #   litellm_params:
+  #     model: gemini/gemini-2.5-flash
+  #     api_key: os.environ/GEMINI_API_KEY
+      # Or for OpenAI:
+      # model: openai/gpt-4o-mini
+      # api_key: os.environ/OPENAI_API_KEY
+
+  # Qwen: one set of weights, several "personalities"
+  - model_name: qwen-think          # reasoning, analysis, planning
+    litellm_params:
+      model: ollama_chat/qwen4:latest
+      api_base: http://localhost:11434
+      temperature: 0.6
+      think: true
+
+  - model_name: qwen-fast           # translation, summaries, quick answers
+    litellm_params:
+      model: ollama_chat/qwen4:latest
+      api_base: http://localhost:11434
+      temperature: 0.2
+      think: false
+
+  - model_name: qwen-write          # drafting, creative writing
+    litellm_params:
+      model: ollama_chat/qwen4:latest
+      api_base: http://localhost:11434
+      temperature: 0.8
+      think: false

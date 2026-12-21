@@ -1,0 +1,20 @@
+# ── Secrets and machine-specific config (never commit) ──
+.env
+.env.*
+!.env.example
+*.license
+*.pem
+*.key
+.local/
+
+# ── Editor / agent / OS files ──
+.claude/
+.cursor/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# ── Runtime output ──
+*.log
+tests/.tmp/

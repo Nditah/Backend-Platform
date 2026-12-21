@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint and validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history for the secret scan
+
+      - name: Shellcheck
+        run: shellcheck scripts/*.sh tests/*.sh initdb/*.sh pgadmin/entrypoint.sh
+
+      - name: Yamllint
+        run: pipx run yamllint .
+
+      - name: Generate .env from the template
+        run: ./scripts/init-env.sh
+
+      - name: Compose file is valid for every profile
+        run: |
+          for profiles in "" kafka workflow search observability '*'; do
+            echo "profiles: '${profiles}'"
+            COMPOSE_PROFILES="$profiles" docker compose config --quiet
+          done
+
+      - name: Secret scan (gitleaks)
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest \
+            git --redact --verbose /repo
+
+  coverage:
+    name: Service test coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./scripts/init-env.sh
+      - name: Every compose service must have a smoke test
+        run: tests/coverage.sh
+
+  smoke:
+    name: Smoke tests (${{ matrix.name }})
+    needs: [lint, coverage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: core + observability
+            experimental: false
+            services: >-
+              postgres pgadmin redis mailpit rustfs rustfs-init litellm
+              prometheus tempo loki alloy otel-collector grafana
+          - name: kafka
+            experimental: false
+            services: kafka kafka-init kafka-ui schema-registry debezium
+          # Camunda + Elasticsearch are heavy and their tests have not been run locally yet.
+          # Remove `experimental` (set it to false) once this job has passed on GitHub.
+          - name: workflow
+            experimental: true
+            services: camunda elasticsearch
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Generate .env
+        run: |
+          ./scripts/init-env.sh
+          sed -i 's/^STORAGE_BUCKETS=.*/STORAGE_BUCKETS=ci-bucket/; s/^KAFKA_TOPICS=.*/KAFKA_TOPICS=ci-topic/' .env
+
+      - name: Kernel setting required by Elasticsearch
+        if: matrix.name == 'workflow'
+        run: sudo sysctl -w vm.max_map_count=262144
+
+      - name: Start services
+        run: docker compose up -d ${{ matrix.services }}
+
+      - name: Smoke tests
+        run: tests/smoke.sh --wait 420 --require "${{ matrix.services }}"
+
+      - name: Container status and logs (on failure)
+        if: failure()
+        run: |
+          docker compose --profile '*' ps -a
+          docker compose --profile '*' logs --no-color --tail 150
+
+      - name: Tear down
+        if: always()
+        run: docker compose --profile '*' down -v
